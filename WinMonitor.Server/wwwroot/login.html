@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WinMonitor - 로그인</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: #0a0e17;
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .login-card {
+            background: #151b2b;
+            border: 1px solid #2a3550;
+            border-radius: 12px;
+            padding: 40px;
+            width: 380px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        .login-logo {
+            text-align: center;
+            margin-bottom: 8px;
+        }
+        .login-logo h1 {
+            font-size: 28px;
+            color: #4fc3f7;
+            font-weight: 700;
+        }
+        .login-subtitle {
+            text-align: center;
+            color: #8899aa;
+            font-size: 14px;
+            margin-bottom: 32px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .form-group label {
+            display: block;
+            color: #8899aa;
+            font-size: 13px;
+            margin-bottom: 6px;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 12px 14px;
+            background: #0d1117;
+            border: 1px solid #2a3550;
+            border-radius: 6px;
+            color: #e0e0e0;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .form-group input:focus {
+            border-color: #4fc3f7;
+        }
+        .btn-login {
+            width: 100%;
+            padding: 12px;
+            background: #1976d2;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-login:hover { background: #1565c0; }
+        .btn-login:disabled { background: #555; cursor: not-allowed; }
+        .error-msg {
+            color: #ff5252;
+            font-size: 13px;
+            text-align: center;
+            margin-top: 12px;
+            min-height: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <div class="login-logo"><h1>WinMonitor</h1></div>
+        <div class="login-subtitle">변전소 서버 감시 시스템</div>
+        <form id="loginForm" onsubmit="doLogin(event)">
+            <div class="form-group">
+                <label>사용자 ID</label>
+                <input type="text" id="username" placeholder="사용자 ID를 입력하세요" autofocus required>
+            </div>
+            <div class="form-group">
+                <label>비밀번호</label>
+                <input type="password" id="password" placeholder="비밀번호를 입력하세요" required>
+            </div>
+            <button type="submit" class="btn-login" id="btnLogin">로그인</button>
+        </form>
+        <div class="error-msg" id="errorMsg"></div>
+    </div>
+    <script>
+        // 이미 로그인 상태이면 대시보드로
+        if (localStorage.getItem('winmonitor_token')) {
+            window.location.href = '/';
+        }
+
+        async function doLogin(e) {
+            e.preventDefault();
+            var btn = document.getElementById('btnLogin');
+            var errEl = document.getElementById('errorMsg');
+            btn.disabled = true;
+            errEl.textContent = '';
+
+            var username = document.getElementById('username').value;
+            var password = document.getElementById('password').value;
+
+            try {
+                var resp = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: username, password: password })
+                });
+
+                var data = await resp.json();
+
+                if (!resp.ok) {
+                    errEl.textContent = data.error || '로그인에 실패했습니다.';
+                    btn.disabled = false;
+                    return;
+                }
+
+                localStorage.setItem('winmonitor_token', data.token);
+                localStorage.setItem('winmonitor_user', JSON.stringify({
+                    username: data.username,
+                    role: data.role,
+                    branchScope: data.branchScope
+                }));
+
+                window.location.href = '/';
+            } catch (ex) {
+                errEl.textContent = '서버에 연결할 수 없습니다.';
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

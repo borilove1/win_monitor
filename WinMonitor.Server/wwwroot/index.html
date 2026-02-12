@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WinMonitor - 변전소 서버 감시 시스템</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-left">
+                <div class="logo">WinMonitor</div>
+                <span class="header-subtitle">변전소 서버 감시 시스템</span>
+                <span class="header-subtitle" :class="connected ? '' : 'conn-lost'" style="margin-left:12px;">
+                    {{ connected ? '[실시간 연결]' : '[연결 끊김]' }}
+                </span>
+            </div>
+            <div class="header-right">
+                <div class="header-stats">
+                    <span class="stat-badge stat-normal">정상 {{ stats.normal }}</span>
+                    <span class="stat-badge stat-warning">경고 {{ stats.warning }}</span>
+                    <span class="stat-badge stat-danger">장애 {{ stats.danger }}</span>
+                    <span class="stat-badge stat-offline">오프라인 {{ stats.offline }}</span>
+                </div>
+                <div class="user-info">
+                    <span>{{ currentUser.username || 'admin' }}</span>
+                    <span class="user-role">({{ currentUser.role || '' }})</span>
+                    <button class="btn-logout" @click="logout()">로그아웃</button>
+                </div>
+            </div>
+        </header>
+
+        <div class="main-layout">
+            <!-- Sidebar -->
+            <aside class="sidebar" :class="{ collapsed: sidebarCollapsed }">
+                <div class="sidebar-header">
+                    <button class="btn-toggle-sidebar" @click="sidebarCollapsed = !sidebarCollapsed">
+                        {{ sidebarCollapsed ? '>' : '<' }}
+                    </button>
+                </div>
+                <nav class="sidebar-nav" v-show="!sidebarCollapsed">
+                    <div class="nav-item" :class="{ active: currentView === 'home' }" @click="goHome()">
+                        <span class="nav-icon">&#9632;</span> 대시보드
+                    </div>
+                    <div v-for="branch in branchTree" :key="branch.id" class="nav-branch">
+                        <div class="nav-item nav-branch-item"
+                             :class="{ active: currentView === 'branch' && selectedBranch?.id === branch.id }"
+                             @click="selectBranch(branch)">
+                            <span class="nav-expand" @click.stop="toggleBranch(branch.id)">
+                                {{ expandedBranches.includes(branch.id) ? '&#9660;' : '&#9654;' }}
+                            </span>
+                            <span class="status-dot" :class="getBranchStatusClass(branch)"></span>
+                            {{ branch.name }}
+                            <span class="nav-count">{{ branch.substations.length }}</span>
+                        </div>
+                        <div v-show="expandedBranches.includes(branch.id)" class="nav-children">
+                            <div v-for="sub in branch.substations" :key="sub.id" class="nav-substation">
+                                <div class="nav-item nav-sub-item"
+                                     :class="{ active: currentView === 'substation' && selectedSubstation?.id === sub.id }"
+                                     @click="selectSubstation(sub, branch)">
+                                    <span class="nav-expand" @click.stop="toggleSubstation(sub.id)">
+                                        {{ expandedSubstations.includes(sub.id) ? '&#9660;' : '&#9654;' }}
+                                    </span>
+                                    <span class="status-dot" :class="getSubstationStatusClass(sub)"></span>
+                                    {{ sub.name }}
+                                </div>
+                                <div v-show="expandedSubstations.includes(sub.id)" class="nav-children">
+                                    <div v-for="agent in sub.agents" :key="agent.agentId"
+                                         class="nav-item nav-server-item"
+                                         :class="{ active: currentView === 'server' && selectedAgent?.agentId === agent.agentId }"
+                                         @click="selectAgent(agent, sub, branch)">
+                                        <span class="status-dot" :class="'status-' + getStatusName(agent.status)"></span>
+                                        {{ agent.agentName }}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+            </aside>
+
+            <!-- Main Content -->
+            <main class="content">
+                <div class="breadcrumb" v-if="currentView !== 'home'">
+                    <span class="breadcrumb-item" @click="goHome()">대시보드</span>
+                    <span v-if="selectedBranch" class="breadcrumb-sep">/</span>
+                    <span v-if="selectedBranch" class="breadcrumb-item" @click="selectBranch(selectedBranch)">{{ selectedBranch.name }}</span>
+                    <span v-if="selectedSubstation" class="breadcrumb-sep">/</span>
+                    <span v-if="selectedSubstation" class="breadcrumb-item" @click="selectSubstation(selectedSubstation, selectedBranch)">{{ selectedSubstation.name }}</span>
+                    <span v-if="selectedAgent" class="breadcrumb-sep">/</span>
+                    <span v-if="selectedAgent" class="breadcrumb-item active">{{ selectedAgent.agentName }}</span>
+                </div>
+
+                <!-- HOME -->
+                <div v-if="currentView === 'home'" class="view-home">
+                    <h2>전체 현황</h2>
+                    <div class="summary-row">
+                        <div class="summary-card"><div class="summary-value">{{ branchTree.length }}</div><div class="summary-label">직할/전력지사</div></div>
+                        <div class="summary-card"><div class="summary-value">{{ totalSubstations }}</div><div class="summary-label">변전소</div></div>
+                        <div class="summary-card"><div class="summary-value">{{ agents.length }}</div><div class="summary-label">감시 서버</div></div>
+                        <div class="summary-card summary-normal"><div class="summary-value">{{ stats.normal }}</div><div class="summary-label">정상</div></div>
+                        <div class="summary-card summary-warning"><div class="summary-value">{{ stats.warning }}</div><div class="summary-label">경고</div></div>
+                        <div class="summary-card summary-danger"><div class="summary-value">{{ stats.danger }}</div><div class="summary-label">장애</div></div>
+                    </div>
+                    <h3>직할/전력지사별 현황</h3>
+                    <div class="branch-cards">
+                        <div v-for="branch in branchTree" :key="branch.id" class="branch-card" @click="selectBranch(branch)">
+                            <div class="branch-card-header">
+                                <h4>{{ branch.name }}</h4>
+                                <span class="status-dot" :class="getBranchStatusClass(branch)"></span>
+                            </div>
+                            <div class="branch-card-body">
+                                <div class="branch-stat"><span class="branch-stat-value">{{ branch.substations.length }}</span><span class="branch-stat-label">변전소</span></div>
+                                <div class="branch-stat"><span class="branch-stat-value">{{ getBranchAgentCount(branch) }}</span><span class="branch-stat-label">서버</span></div>
+                                <div class="branch-stat">
+                                    <span class="branch-stat-value" :class="getBranchDangerCount(branch) > 0 ? 'danger-text' : 'normal-text'">{{ getBranchDangerCount(branch) }}</span>
+                                    <span class="branch-stat-label">장애</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <h3 v-if="agents.length === 0" style="color: var(--text-muted); text-align:center; padding: 40px;">
+                        연결된 에이전트가 없습니다. Agent를 실행해주세요.
+                    </h3>
+
+                    <!-- 이벤트 로그 -->
+                    <div class="detail-section" v-if="eventLogs.length > 0">
+                        <h3>최근 이벤트</h3>
+                        <table class="data-table">
+                            <thead><tr><th>시간</th><th>구분</th><th>에이전트</th><th>내용</th></tr></thead>
+                            <tbody>
+                                <tr v-for="log in eventLogs" :key="log.id?.$oid || log.id">
+                                    <td>{{ formatTime(log.timestamp) }}</td>
+                                    <td><span class="log-category" :class="'log-' + log.category">{{ log.category }}</span></td>
+                                    <td>{{ log.agentId }}</td>
+                                    <td>{{ log.message }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- BRANCH -->
+                <div v-if="currentView === 'branch'" class="view-branch">
+                    <h2>{{ selectedBranch.name }} - 변전소 현황</h2>
+                    <div class="substation-cards">
+                        <div v-for="sub in selectedBranch.substations" :key="sub.id" class="substation-card" @click="selectSubstation(sub, selectedBranch)">
+                            <div class="substation-card-header"><h4>{{ sub.name }}</h4><span class="status-dot" :class="getSubstationStatusClass(sub)"></span></div>
+                            <div class="substation-card-body">
+                                <div class="sub-server-list">
+                                    <div v-for="agent in sub.agents" :key="agent.agentId" class="sub-server-row">
+                                        <span class="status-dot small" :class="'status-' + getStatusName(agent.status)"></span>
+                                        <span class="sub-server-name">{{ agent.agentName }}</span>
+                                        <span class="sub-server-cpu">CPU {{ agent.resources?.cpuPercent?.toFixed(0) || 0 }}%</span>
+                                        <span class="sub-server-mem">MEM {{ agent.resources?.memoryPercent?.toFixed(0) || 0 }}%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SUBSTATION -->
+                <div v-if="currentView === 'substation'" class="view-substation">
+                    <h2>{{ selectedSubstation.name }} - 서버 현황</h2>
+                    <div class="server-cards">
+                        <div v-for="agent in selectedSubstation.agents" :key="agent.agentId"
+                             class="server-card" :class="'border-' + getStatusName(agent.status)"
+                             @click="selectAgent(agent, selectedSubstation, selectedBranch)">
+                            <div class="server-card-header">
+                                <h4>{{ agent.agentName }}</h4>
+                                <span class="status-label" :class="'status-' + getStatusName(agent.status)">{{ getStatusText(agent.status) }}</span>
+                            </div>
+                            <div class="server-card-body">
+                                <div class="gauge-row">
+                                    <div class="gauge" v-for="g in getGauges(agent)" :key="g.label">
+                                        <svg viewBox="0 0 120 120">
+                                            <circle class="gauge-bg" cx="60" cy="60" r="50" />
+                                            <circle class="gauge-fill" :class="getGaugeClass(g.value)" cx="60" cy="60" r="50"
+                                                    :stroke-dasharray="getGaugeDash(g.value)" transform="rotate(-90 60 60)" />
+                                            <text x="60" y="55" class="gauge-value">{{ g.value }}%</text>
+                                            <text x="60" y="72" class="gauge-label">{{ g.label }}</text>
+                                        </svg>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SERVER DETAIL -->
+                <div v-if="currentView === 'server' && selectedAgent" class="view-server">
+                    <div class="server-detail-header">
+                        <h2>{{ selectedAgent.agentName }}</h2>
+                        <span class="status-label large" :class="'status-' + getStatusName(selectedAgent.status)">{{ getStatusText(selectedAgent.status) }}</span>
+                        <span class="server-uptime">마지막 수신: {{ formatTime(selectedAgent.lastHeartbeat) }}</span>
+                    </div>
+
+                    <!-- Resource Gauges -->
+                    <div class="detail-section">
+                        <h3>시스템 자원</h3>
+                        <div class="detail-gauge-row">
+                            <div class="detail-gauge" v-for="g in getGaugesLarge(selectedAgent)" :key="g.label">
+                                <svg viewBox="0 0 160 160">
+                                    <circle class="gauge-bg" cx="80" cy="80" r="65" />
+                                    <circle class="gauge-fill" :class="getGaugeClass(g.value)" cx="80" cy="80" r="65"
+                                            :stroke-dasharray="getGaugeDashLarge(g.value)" transform="rotate(-90 80 80)" />
+                                    <text x="80" y="72" class="gauge-value-lg">{{ g.value }}%</text>
+                                    <text x="80" y="95" class="gauge-label-lg">{{ g.label }}</text>
+                                </svg>
+                                <div class="gauge-detail" v-if="g.detail">{{ g.detail }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RecoveryChain Status -->
+                    <div class="detail-section" v-if="selectedAgent.activeRecovery && selectedAgent.activeRecovery.isRunning">
+                        <h3>단계적 자동 복구 진행 중</h3>
+                        <div class="recovery-chain">
+                            <div v-for="step in selectedAgent.activeRecovery.stepResults" :key="step.order"
+                                 class="recovery-step" :class="'step-' + getRecoveryStatusName(step.status)">
+                                <div class="step-order">{{ step.order }}</div>
+                                <div class="step-info">
+                                    <div class="step-target">{{ step.target }} ({{ step.action }})</div>
+                                    <div class="step-message">{{ step.message || getRecoveryStatusText(step.status) }}</div>
+                                </div>
+                                <div class="step-status">{{ getRecoveryStatusText(step.status) }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Processes -->
+                    <div class="detail-section" v-if="selectedAgent.processes?.length">
+                        <h3>감시 프로세스</h3>
+                        <table class="data-table">
+                            <thead><tr><th>상태</th><th>프로세스명</th><th>PID</th><th>CPU %</th><th>메모리 (MB)</th><th>응답</th><th>액션</th></tr></thead>
+                            <tbody>
+                                <tr v-for="proc in selectedAgent.processes" :key="proc.pid" :class="{ 'row-danger': !proc.responding }">
+                                    <td><span class="status-dot" :class="proc.responding ? 'status-normal' : 'status-danger'"></span></td>
+                                    <td>{{ proc.name }}</td><td>{{ proc.pid }}</td>
+                                    <td>{{ proc.cpuPercent?.toFixed(1) }}%</td><td>{{ proc.memoryMB?.toFixed(0) }}</td>
+                                    <td>{{ proc.responding ? '정상' : '응답없음' }}</td>
+                                    <td>
+                                        <button class="btn-action btn-restart" @click="sendCommand(selectedAgent.agentId, 'KillAndRestart', proc.name)">재시작</button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Services -->
+                    <div class="detail-section" v-if="selectedAgent.services?.length">
+                        <h3>감시 서비스</h3>
+                        <table class="data-table">
+                            <thead><tr><th>상태</th><th>서비스명</th><th>표시명</th><th>시작유형</th><th>액션</th></tr></thead>
+                            <tbody>
+                                <tr v-for="svc in selectedAgent.services" :key="svc.name" :class="{ 'row-danger': svc.status !== 'Running' }">
+                                    <td><span class="status-dot" :class="svc.status === 'Running' ? 'status-normal' : 'status-danger'"></span></td>
+                                    <td>{{ svc.name }}</td><td>{{ svc.displayName }}</td><td>{{ svc.startType }}</td>
+                                    <td><button class="btn-action btn-restart" @click="sendCommand(selectedAgent.agentId, 'RestartService', svc.name)">재시작</button></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Commands -->
+                    <div class="detail-section">
+                        <h3>명령 실행</h3>
+                        <div class="command-panel">
+                            <button class="btn-command btn-bat" @click="sendCommand(selectedAgent.agentId, 'StartRecoveryChain')">단계적 복구 실행</button>
+                            <button class="btn-command btn-reboot" @click="sendCommand(selectedAgent.agentId, 'Reboot')">PC 재부팅</button>
+                        </div>
+                    </div>
+
+                    <!-- 이벤트 로그 -->
+                    <div class="detail-section" v-if="eventLogs.length > 0">
+                        <h3>이벤트 이력</h3>
+                        <table class="data-table">
+                            <thead><tr><th>시간</th><th>구분</th><th>내용</th><th>사용자</th></tr></thead>
+                            <tbody>
+                                <tr v-for="log in eventLogs" :key="log.id?.$oid || log.id">
+                                    <td>{{ formatTime(log.timestamp) }}</td>
+                                    <td><span class="log-category" :class="'log-' + log.category">{{ log.category }}</span></td>
+                                    <td>{{ log.message }}</td>
+                                    <td>{{ log.user || '-' }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="lib/vue.global.prod.js"></script>
+    <script src="lib/signalr.min.js"></script>
+    <script src="js/dashboard.js"></script>
+</body>
+</html>
