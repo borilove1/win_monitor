@@ -36,8 +36,8 @@ CPU/메모리/디스크 시스템 자원 모니터링 포함, 웹 대시보드�
 
 | 프로젝트 | 프레임워크 | 비고 |
 |----------|-----------|------|
-| WinMonitor.Common | .NET Standard 2.0 | 공유 모델/열거형, 의존성 없음 |
-| WinMonitor.Agent | .NET Framework 4.6.2 (WinForms) | 시스템 트레이 앱, NuGet: Newtonsoft.Json |
+| WinMonitor.Common | .NET Framework 4.5 + .NET Standard 2.0 (멀티 타겟) | 공유 모델/열거형 |
+| WinMonitor.Agent | .NET Framework 4.5 (WinForms) | 시스템 트레이 앱, NuGet: Newtonsoft.Json |
 | WinMonitor.Server | .NET 8.0 (ASP.NET Core) | NuGet: LiteDB, SignalR, System.IdentityModel.Tokens.Jwt |
 | 웹 대시보드 | Vue.js 3 (no-build) + SignalR JS | 로컬 JS 파일 (폐쇄망), 빌드 불필요 |
 
@@ -246,7 +246,7 @@ build-agent.bat
 ```
 
 - **Server**: Self-Contained Single-File + ReadyToRun → .NET 런타임 설치 불필요
-- **Agent**: .NET Framework 4.6.2 타겟 → Windows 10 이상에 기본 포함
+- **Agent**: .NET Framework 4.5 타겟 → Windows 8/Server 2012 이상에 기본 포함 (런타임 설치 불필요)
 - **디버그 심볼 제거**: `-p:DebugType=none -p:DebugSymbols=false`
 - **무결성 검증**: 시작 시 `checksum.txt`와 SHA256 비교, 불일치 시 실행 차단
 
