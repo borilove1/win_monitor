@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Management;
 using System.ServiceProcess;
 using WinMonitor.Common.Enums;
 using WinMonitor.Common.Models;
@@ -53,7 +52,7 @@ namespace WinMonitor.Agent.Services
                             Name = sc.ServiceName,
                             DisplayName = sc.DisplayName,
                             Status = sc.Status.ToString(),
-                            StartType = GetStartType(sc.ServiceName)
+                            StartType = sc.StartType.ToString()
                         });
                     }
                 }
@@ -70,26 +69,6 @@ namespace WinMonitor.Agent.Services
             }
 
             return result.ToArray();
-        }
-
-        /// <summary>
-        /// WMI로 서비스 시작 유형 조회 (.NET 4.5에서는 ServiceController.StartType 없음)
-        /// </summary>
-        private string GetStartType(string serviceName)
-        {
-            try
-            {
-                using (var searcher = new ManagementObjectSearcher(
-                    "SELECT StartMode FROM Win32_Service WHERE Name='" + serviceName.Replace("'", "''") + "'"))
-                {
-                    foreach (ManagementObject obj in searcher.Get())
-                    {
-                        return (obj["StartMode"] ?? "Unknown").ToString();
-                    }
-                }
-            }
-            catch { }
-            return "Unknown";
         }
     }
 }

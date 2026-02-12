@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net45</TargetFramework>
+    <TargetFramework>net462</TargetFramework>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>false</UseWindowsForms>
     <RootNamespace>WinMonitor.Agent</RootNamespace>
