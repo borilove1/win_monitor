@@ -1,6 +1,4 @@
-using WinMonitor.Common.Models;
-
-namespace WinMonitor.Agent
+namespace WinMonitor.Common.Models
 {
     public class AgentConfig
     {

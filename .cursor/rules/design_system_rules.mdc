@@ -1,0 +1,275 @@
+# WinMonitor Design System Rules
+
+This document defines the UI design system for the WinMonitor AgentTray application (WinForms, .NET Framework 4.6.2).
+Used for integrating Figma designs via Model Context Protocol.
+
+## 1. Token Definitions
+
+All design tokens are centralized in `WinMonitor.AgentTray/ModernUI.cs` → `Theme` static class.
+
+### Color Tokens
+
+```csharp
+// Background (Clean Light)
+BgMain      = #F6F8FA   // Main background (form, panels)
+BgCard      = #FFFFFF   // Card backgrounds, input backgrounds
+BgCardHover = #F3F4F6   // Hover state for interactive cards
+BgInput     = #FFFFFF   // Text input fields
+BgTitleBar  = #FFFFFF   // Title bar / header bar
+BgOverlay   = #F9FAFB   // Subtle overlay / footer
+
+// Border
+Border      = #E5E7EB   // Primary borders
+BorderLight = #F3F4F6   // Subtle dividers
+BorderDark  = #D1D5DB   // Emphasized borders
+
+// Accent (Blue)
+Accent      = #3B82F6   // Primary action color
+AccentLight = #DBEAFE   // Selection highlight, badges
+AccentDark  = #2563EB   // Hover state
+
+// Status
+Success      = #10B981  // Running / connected / normal
+SuccessLight = #D1FAE5  // Success badge background
+Warning      = #F59E0B  // Warning state
+WarningLight = #FEF3C7  // Warning badge background
+Danger       = #EF4444  // Error / danger / offline
+DangerLight  = #FEE2E2  // Danger badge background
+Offline      = #9CA3AF  // Offline / unknown
+
+// Text
+Text     = #111827     // Primary text
+TextDim  = #6B7280     // Secondary text, labels
+TextMuted= #9CA3AF     // Muted text, placeholders
+```
+
+### Typography Tokens
+
+```csharp
+H1        = "Segoe UI" 15pt Bold       // Page titles (unused in tray)
+H2        = "Segoe UI Semibold" 11.5pt  // Section titles, card headers
+H3        = "Segoe UI Semibold" 9.5pt   // Sub-headers, tab labels, buttons
+Body      = "Segoe UI" 9pt             // Default body text, form fields
+Small     = "Segoe UI" 8.25pt          // Badge text, secondary info
+Tiny      = "Segoe UI" 7.5pt           // Captions, footer text
+Value     = "Segoe UI" 22pt Bold       // Large numbers (dashboard)
+ValueMed  = "Segoe UI Semibold" 15pt   // Medium numbers
+ValueSmall= "Segoe UI Semibold" 13pt   // Small numbers
+Mono      = "Cascadia Code" 8.5pt      // Log viewer monospace
+```
+
+### Spacing & Sizing
+
+| Token | Value | Usage |
+|-------|-------|-------|
+| Gap | 10px | Space between cards |
+| Card Radius | 10px | Card corner radius (GDI+ rounded rect) |
+| Card Padding | 14px horizontal | Internal card padding |
+| Panel Padding | 20px | Tab page content padding |
+| Form Padding | 16-20px | Form margin |
+| Row Height | 30px | DataGridView row height |
+| Header Height | 34px | DataGridView column header height |
+| Title Bar Height | 40px | Custom title bar |
+| Button Height | 28-34px | Standard button heights |
+| Input Spacing | 36px | Vertical spacing between input rows |
+| Section Spacing | 48px | Space before new section header |
+
+### Window Rounding
+
+```csharp
+// Windows 11 DWM API (smooth anti-aliased)
+DWMWA_WINDOW_CORNER_PREFERENCE = 33
+DWMWCP_ROUNDSMALL = 3              // ~4px OS-native rounding
+
+// Fallback (Windows Server / Windows 10)
+FallbackRadius = 6                  // Region-based clipping
+```
+
+## 2. Component Library
+
+All UI components are defined in `WinMonitor.AgentTray/`.
+
+### Forms
+
+| Component | File | Size | Style |
+|-----------|------|------|-------|
+| StatusForm | StatusForm.cs | 380x480 | Borderless + custom title bar + DWM rounding |
+| SetupForm | SetupForm.cs | 700x720 | FixedDialog + DWM rounding + owner-drawn tabs |
+| LogViewerForm | LogViewerForm.cs | 720x500 | Standard + Theme.Apply |
+| PasswordDialog | PasswordDialog.cs | 360x200 | FixedDialog + DWM rounding |
+
+### Custom Controls
+
+| Component | File | Type | Description |
+|-----------|------|------|-------------|
+| DashboardPanel | ModernUI.cs | Owner-draw Panel | Full custom-painted dashboard with gauges, cards, badges |
+| CircleGauge | ModernUI.cs (inline) | GDI+ drawing | Circular progress indicator for CPU/MEM/DISK |
+
+### Shared Patterns
+
+**Form Initialization:**
+```csharp
+Theme.Apply(this);  // Sets BackColor, ForeColor, Font
+
+// DWM rounded corners (all dialogs)
+protected override void OnHandleCreated(EventArgs e)
+{
+    base.OnHandleCreated(e);
+    try
+    {
+        int preference = 3; // DWMWCP_ROUNDSMALL
+        DwmSetWindowAttribute(Handle, 33, ref preference, sizeof(int));
+    }
+    catch { }
+}
+```
+
+**Styled Button (Primary):**
+```csharp
+FlatStyle = FlatStyle.Flat
+BackColor = Theme.Accent      // Blue
+ForeColor = Color.White
+Font = Theme.H3
+FlatAppearance.BorderSize = 0
+Cursor = Cursors.Hand
+```
+
+**Styled Button (Secondary):**
+```csharp
+FlatStyle = FlatStyle.Flat
+BackColor = Theme.BgCard       // White
+ForeColor = Theme.TextDim      // Gray
+Font = Theme.Body
+FlatAppearance.BorderColor = Theme.Border
+Cursor = Cursors.Hand
+```
+
+**Styled TextBox:**
+```csharp
+Font = Theme.Body
+BackColor = Theme.BgInput
+ForeColor = Theme.Text
+BorderStyle = BorderStyle.FixedSingle
+```
+
+**Styled DataGridView:**
+```csharp
+BackgroundColor = Theme.BgCard
+GridColor = Theme.Border
+BorderStyle = BorderStyle.None
+CellBorderStyle = SingleHorizontal
+ColumnHeadersBorderStyle = None
+RowHeadersVisible = false
+EnableHeadersVisualStyles = false
+SelectionMode = FullRowSelect
+RowTemplate.Height = 30
+
+// Cell styles
+DefaultCellStyle: BgCard/Text, Selection: AccentLight/Text
+ColumnHeaders: BgOverlay/TextDim, Font: Small
+AlternatingRows: #FCFCFD
+```
+
+**Section Header:**
+```csharp
+Label: Font = Theme.H3, ForeColor = Theme.Accent
+Panel line: Height = 1, BackColor = Theme.Border
+```
+
+**Form Label:**
+```csharp
+Font = Theme.Body, ForeColor = Theme.TextDim
+```
+
+## 3. Frameworks & Libraries
+
+| Layer | Technology |
+|-------|-----------|
+| UI Framework | WinForms (.NET Framework 4.6.2) |
+| Styling | Programmatic (no XAML, no CSS) |
+| Drawing | GDI+ (System.Drawing, System.Drawing.Drawing2D) |
+| Serialization | Newtonsoft.Json |
+| Build | MSBuild via `dotnet build` |
+
+## 4. Asset Management
+
+- No external image assets — all icons are GDI+ drawn at runtime
+- Tray icon: 32x32 Bitmap → Icon conversion via `Icon.FromHandle(bmp.GetHicon())`
+- Server rack icon with status overlay (green dot / warning triangle / gray border)
+- All drawing uses `SmoothingMode.AntiAlias` for quality
+
+## 5. Icon System
+
+No icon files. All icons are procedurally generated:
+
+| Icon | Method | Location |
+|------|--------|----------|
+| Tray status icon | CreateStatusIcon() | TrayApp.cs |
+| Server rack | DrawServerRack32() | TrayApp.cs |
+| Alert triangle | DrawAlertTriangle32() | TrayApp.cs |
+
+## 6. Styling Approach
+
+**Methodology:** Programmatic token-based styling via `Theme` static class.
+
+- All colors, fonts defined as `static readonly` fields
+- `Theme.Apply(form)` sets base styling on any Form
+- Helper methods: `DrawRoundRect()`, `RoundPath()`, `DrawCardShadow()`
+- Owner-draw for complex components (DashboardPanel, TabControl)
+- Status-aware color mapping: `StatusColor()`, `ResourceColor()`
+
+**Card Pattern (GDI+):**
+```csharp
+Theme.DrawCardShadow(g, rect, Radius);                   // Subtle shadow
+Theme.DrawRoundRect(g, new SolidBrush(BgCard), rect, Radius); // White fill
+Theme.DrawRoundRect(g, new Pen(Border), rect, Radius);   // Border
+```
+
+## 7. Design Conventions
+
+### Color Usage Rules
+
+| Context | Color | Example |
+|---------|-------|---------|
+| Primary action | Accent (#3B82F6) | Save button, active tab indicator |
+| Secondary action | BgCard + TextDim | Cancel button |
+| Form labels | TextDim (#6B7280) | Input field labels |
+| Section headers | Accent + H3 font | "에이전트 식별", "서버 연결" |
+| Status indicators | Success/Warning/Danger | Connection badge, process status |
+| Placeholders | Color.Gray | TextBox placeholder text |
+| Borders | Border (#E5E7EB) | Cards, inputs, dividers |
+| Backgrounds | BgMain (#F6F8FA) | Form/panel backgrounds |
+
+### Layout Rules
+
+- All forms use `StartPosition = CenterScreen`
+- Tab-based forms: `OwnerDrawFixed` tabs with accent underline
+- Bottom button panels: 56px height, top border line, right-aligned buttons
+- Input forms: 120px label column + flexible input width
+- DataGridView: no row headers, themed header row, alternating rows
+- Consistent 36px vertical spacing between form rows
+- 48px spacing before new section headers
+
+### Interaction States
+
+| State | Visual |
+|-------|--------|
+| Button hover (primary) | OS default (FlatStyle) |
+| Button hover (title bar close) | Red overlay (#DC4444) + white icon |
+| Button hover (title bar minimize) | BgCardHover overlay |
+| Tab selected | Accent text + 2.5px accent underline |
+| Tab unselected | TextDim text, BgMain background |
+| DataGridView selection | AccentLight background, Text foreground |
+| DataGridView hover | OS default |
+
+### Context Menu Styling
+
+```csharp
+Renderer = new LightMenuRenderer()  // Custom ToolStripProfessionalRenderer
+BackColor = Theme.BgCard
+ForeColor = Theme.Text
+// Hover: BgCardHover
+// Border: Theme.Border
+// Separator: Theme.Border (custom drawn)
+// DWM ROUNDSMALL on Opened event
+```

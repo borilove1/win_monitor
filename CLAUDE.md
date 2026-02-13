@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # WinMonitor - Windows 원격 데몬 감시 및 복구 시스템
 
 ## 프로젝트 개요

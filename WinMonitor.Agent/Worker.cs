@@ -4,6 +4,7 @@ using System.Threading;
 using WinMonitor.Agent.Services;
 using WinMonitor.Common.Enums;
 using WinMonitor.Common.Models;
+using AgentConfig = WinMonitor.Common.Models.AgentConfig;
 
 namespace WinMonitor.Agent
 {
@@ -224,11 +225,4 @@ namespace WinMonitor.Agent
         }
     }
 
-    public class WorkerStatus
-    {
-        public AgentStatus Status { get; set; }
-        public DateTime LastSent { get; set; }
-        public double CpuPercent { get; set; }
-        public double MemoryPercent { get; set; }
-    }
 }
